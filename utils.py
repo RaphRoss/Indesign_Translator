@@ -8,7 +8,7 @@ import platform
 
 # Liste des modules nécessaires (exclure tkinter car il est intégré)
 required_modules = [
-    'deepl', ('PIL','pillow'), 'tkinter', 'requests', 'xml.etree.ElementTree', 'platform',
+    ('PIL','pillow'), 'tkinter', 'requests', 'xml.etree.ElementTree', 'platform',
     'os', 're', 'subprocess', 'importlib', 'sys', 'json', 'io', 'time', 'datetime',
     'pandas', 'openpyxl'
 ]
@@ -47,18 +47,12 @@ def check_and_install_modules():
 
 def get_api_key_filepath():
     documents_path = os.path.join(os.path.expanduser("~"), 'Documents')
-    if not os.path.exists(documents_path):
-        os.makedirs(documents_path)
-    
-    if platform.system() == 'Windows':
-        return os.path.join(documents_path, 'deepl_api_key.txt')
-    else:
-        return os.path.join(documents_path, '.deepl_api_key.txt')
+    os.makedirs(documents_path, exist_ok=True)
+    return os.path.join(documents_path, 'indesign_translator_api.json')
 
 def is_valid_api_key(api_key):
-    free_pattern = r'^[a-z0-9]{8}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{12}:fx$'
-    paid_pattern = r'^[a-z0-9]{8}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{11}[a-z]$'
-    return bool(re.match(free_pattern, api_key)) or bool(re.match(paid_pattern, api_key))
+    # OpenAI-compatible providers use different key formats; only require a non-empty value.
+    return bool(api_key and api_key.strip())
 
 def hide_file(filepath):
     if platform.system() == 'Windows':
@@ -68,19 +62,15 @@ def hide_file(filepath):
         os.rename(filepath, hidden_filepath)
         filepath = hidden_filepath
 
-def save_api_key(api_key):
+def save_api_key(api_key, base_url='', model=''):
     file_path = get_api_key_filepath()
     try:
-        if os.path.exists(file_path):
-            os.remove(file_path)
-        with open(file_path, 'w') as key_file:
-            key_file.write(api_key)
-        if platform.system() == 'Windows':
-            pass
-        else:
+        import json
+        with open(file_path, 'w', encoding='utf-8') as key_file:
+            json.dump({'api_key': api_key, 'base_url': base_url, 'model': model}, key_file)
+        if platform.system() != 'Windows':
             os.chmod(file_path, 0o600)
-        hide_file(file_path)
-        print(f"Clé API sauvegardée et cachée à l'emplacement : {file_path}")
+        print(f"Configuration API sauvegardée : {file_path}")
     except PermissionError as e:
         print(f"Erreur lors de l'enregistrement de la clé API : {str(e)}. Vérifiez les permissions du fichier.")
     except Exception as e:
@@ -89,9 +79,26 @@ def save_api_key(api_key):
 def load_api_key():
     file_path = get_api_key_filepath()
     if os.path.exists(file_path):
-        print("Chargement de la clé API enregistrée.")
-        with open(file_path, 'r') as key_file:
-            return key_file.read()
-    else:
-        print("Aucune clé API enregistrée trouvée.")
+        try:
+            import json
+            with open(file_path, 'r', encoding='utf-8') as key_file:
+                data = json.load(key_file)
+            if isinstance(data, dict):
+                return data.get('api_key', '')
+            return data  # compatible with an older plain-text key file
+        except (ValueError, OSError):
+            return ''
     return ''
+
+def load_api_config():
+    file_path = get_api_key_filepath()
+    defaults = {'api_key': '', 'base_url': 'https://api.openai.com/v1', 'model': 'gpt-4o-mini'}
+    try:
+        import json
+        with open(file_path, 'r', encoding='utf-8') as key_file:
+            data = json.load(key_file)
+        if isinstance(data, dict):
+            defaults.update(data)
+    except (ValueError, OSError):
+        pass
+    return defaults
